@@ -51,8 +51,22 @@ namespace LandPressDataMigrationDesktopApp
                                && UpazilaPart != "00" 
                                && MouzaPart != "000";
 
-        // Dropdown value displays ONLY the name without code, per user instruction:
-        public string DisplayName => !string.IsNullOrWhiteSpace(UnitNam) ? UnitNam : UnitCod;
+        // Admin sees code + name (2-digit for Div/Dist/Upazila, 3-digit for Mouza); Standard users see Name only.
+        public string DisplayName
+        {
+            get
+            {
+                string name = !string.IsNullOrWhiteSpace(UnitNam) ? UnitNam : UnitCod;
+                if (!UserSession.IsAdmin)
+                    return name;
+
+                if (IsDivision) return $"{DivisionCode} - {name}";
+                if (IsDistrict) return $"{DistrictPart} - {name}";
+                if (IsUpazila)  return $"{UpazilaPart} - {name}";
+                if (IsMouza)    return $"{MouzaPart} - {name}";
+                return name;
+            }
+        }
 
         public override string ToString() => DisplayName;
     }

@@ -998,11 +998,6 @@ namespace LandPressDataMigrationDesktopApp
             bool isAdmin = UserSession.IsAdmin;
             btnExportKhatiansCsv.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
             btnExportDetailsCsv.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
-            btnKhatianPrint.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
-            if (btnFsPrint != null)
-            {
-                btnFsPrint.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
-            }
             cardAuditSection.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -1096,46 +1091,6 @@ namespace LandPressDataMigrationDesktopApp
                 double currentZoom = stKhatianZoom?.ScaleX ?? 1.0;
                 double delta = e.Delta > 0 ? 0.1 : -0.1;
                 SetZoom(currentZoom + delta);
-            }
-        }
-
-        private void BtnKhatianPrint_Click(object sender, RoutedEventArgs e)
-        {
-            if (!UserSession.IsAdmin)
-            {
-                ModernMessageBox.Show("শুধুমাত্র অ্যাডমিন ব্যবহারকারীদের জন্য প্রিন্ট সুবিধা প্রযোজ্য।", "অনুমতি সীমাবদ্ধ", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            try
-            {
-                var printDlg = new System.Windows.Controls.PrintDialog();
-                if (printDlg.ShowDialog() == true)
-                {
-                    double prevScale = stKhatianZoom?.ScaleX ?? 1.0;
-                    if (stKhatianZoom != null)
-                    {
-                        stKhatianZoom.ScaleX = 1.0;
-                        stKhatianZoom.ScaleY = 1.0;
-                    }
-
-                    if (printDlg.PrintTicket != null)
-                    {
-                        printDlg.PrintTicket.PageOrientation = System.Printing.PageOrientation.Landscape;
-                    }
-
-                    printDlg.PrintVisual(pnlKhatianDocSheet, $"Khatian_{rptKhatianNo.Text}");
-
-                    if (stKhatianZoom != null)
-                    {
-                        stKhatianZoom.ScaleX = prevScale;
-                        stKhatianZoom.ScaleY = prevScale;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                ModernMessageBox.Show($"প্রিন্ট করার সময় সমস্যা হয়েছে:\n{ex.Message}", "প্রিন্ট ত্রুটি", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -1238,6 +1193,9 @@ namespace LandPressDataMigrationDesktopApp
             {
                 rptJLNo.Text = "—";
             }
+
+            // Generate scannable QR code for mouzacode-khatianNumber
+            RenderKhatianQrCode($"{mouzaUnitCod}-{currentKhatian}");
 
             string rawSheet = drv["SheetNum"]?.ToString()?.Trim() ?? string.Empty;
             if (int.TryParse(rawSheet, out int sheetInt))
@@ -1378,6 +1336,34 @@ namespace LandPressDataMigrationDesktopApp
             rptPrintSource.Text = $"Print Source: {machineName}, {userName}, {printTime}";
         }
 
+        private void RenderKhatianQrCode(string payload)
+        {
+            if (qrCodeCanvas == null) return;
+            qrCodeCanvas.Children.Clear();
+            if (bdQrCode != null) bdQrCode.ToolTip = payload;
+
+            bool[,] matrix = QrCodeHelper.Encode(payload);
+            int size = matrix.GetLength(0);
+            double cellSize = 100.0 / size;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    if (!matrix[y, x]) continue;
+                    var rect = new System.Windows.Shapes.Rectangle
+                    {
+                        Width = cellSize + 0.15,
+                        Height = cellSize + 0.15,
+                        Fill = System.Windows.Media.Brushes.Black
+                    };
+                    System.Windows.Controls.Canvas.SetLeft(rect, x * cellSize);
+                    System.Windows.Controls.Canvas.SetTop(rect, y * cellSize);
+                    qrCodeCanvas.Children.Add(rect);
+                }
+            }
+        }
+
         #endregion
 
         #region ================= FULLSCREEN KHATIAN VIEW & NAVIGATION =================
@@ -1488,6 +1474,7 @@ namespace LandPressDataMigrationDesktopApp
 
             topHeaderBorder.Visibility = Visibility.Collapsed;
             bottomStatusBorder.Visibility = Visibility.Collapsed;
+            brandingFooterBorder.Visibility = Visibility.Collapsed;
             leftMasterPane.Visibility = Visibility.Collapsed;
             mainGridSplitter.Visibility = Visibility.Collapsed;
 
@@ -1530,6 +1517,7 @@ namespace LandPressDataMigrationDesktopApp
             mainGridSplitter.Visibility = Visibility.Visible;
             topHeaderBorder.Visibility = Visibility.Visible;
             bottomStatusBorder.Visibility = Visibility.Visible;
+            brandingFooterBorder.Visibility = Visibility.Visible;
 
             Dispatcher.BeginInvoke(new Action(FitKhatianToWidth), System.Windows.Threading.DispatcherPriority.Loaded);
         }
