@@ -1277,11 +1277,22 @@ namespace LandPressDataMigrationDesktopApp
                     var sbOwner = new StringBuilder();
                     if (i == 0)
                     {
-                        string grp = oRow["OwnerGroup"]?.ToString()?.Trim() ?? string.Empty;
-                        if (grp == "2" || grp == "০২" || grp == "খাস")
-                            sbOwner.AppendLine("সরকারি মালিক");
+                        string landTypeName = drv.DataView?.Table?.Columns.Contains("LandTypeName") == true
+                            ? (drv["LandTypeName"]?.ToString()?.Trim() ?? string.Empty)
+                            : string.Empty;
+
+                        if (!string.IsNullOrWhiteSpace(landTypeName))
+                        {
+                            sbOwner.AppendLine(landTypeName);
+                        }
                         else
-                            sbOwner.AppendLine("বেসরকারি মালিক");
+                        {
+                            string grp = oRow["OwnerGroup"]?.ToString()?.Trim() ?? string.Empty;
+                            if (grp == "2" || grp == "০২" || grp == "খাস")
+                                sbOwner.AppendLine("সরকারি মালিক");
+                            else
+                                sbOwner.AppendLine("বেসরকারি মালিক");
+                        }
                     }
 
                     string bnSerial = BanglaNumberConverter.ToBanglaDigit((i + 1).ToString());
