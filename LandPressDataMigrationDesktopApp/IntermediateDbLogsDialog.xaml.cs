@@ -25,6 +25,10 @@ namespace LandPressDataMigrationDesktopApp
             InitializeComponent();
             _masterConnectionString = masterConnectionString;
 
+            bool isAdmin = UserSession.IsAdmin;
+            btnExportCsv.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
+            btnOpenPipelineLog.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
+
             UpdateThemeButton();
             ThemeManager.ThemeChanged += OnThemeChanged;
             Closed += (s, e) => ThemeManager.ThemeChanged -= OnThemeChanged;

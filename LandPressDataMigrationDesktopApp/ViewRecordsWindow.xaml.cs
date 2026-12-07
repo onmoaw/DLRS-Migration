@@ -34,6 +34,15 @@ namespace LandPressDataMigrationDesktopApp
         private List<AreaHierarchyItem> _allAreaItems = new();
         private List<SurveyItem> _allSurveyItems = new();
         private DataSet? _dsRecords;
+        private DataSet? _dsFixedRecords;
+        private Dictionary<string, List<DataRowView>> _ownersByKhatianRaw = new(StringComparer.Ordinal);
+        private Dictionary<string, List<DataRowView>> _plotsByKhatianRaw = new(StringComparer.Ordinal);
+        private Dictionary<string, List<DataRowView>>? _ownersByKhatianFixed;
+        private Dictionary<string, List<DataRowView>>? _plotsByKhatianFixed;
+        private DataRowView? _pendingKhatianRow;
+        private bool _isSoftwareViewDirty = false;
+        private bool _isKhatianViewDirty = false;
+        private string? _lastQrPayload;
         private bool _isPopulatingDropdowns = false;
         private bool _isFullscreenMode = false;
         private bool _isSyncingFsSelection = false;
@@ -592,8 +601,12 @@ namespace LandPressDataMigrationDesktopApp
                     unitCod,
                     string.IsNullOrWhiteSpace(currentKhatian) ? null : currentKhatian,
                     string.IsNullOrWhiteSpace(ownerName) ? null : ownerName);
+                _dsFixedRecords = null;
+                _ownersByKhatianFixed = null;
+                _plotsByKhatianFixed = null;
+                RebuildRawKhatianIndexes();
 
-                DataTable dtKhatians = _dsRecords.Tables["Khatians"];
+                DataTable dtKhatians = (GetActiveDisplayDataSet() ?? _dsRecords).Tables["Khatians"];
                 dgKhatians.ItemsSource = dtKhatians.DefaultView;
                 txtKhatianCount.Text = $"{BanglaNumberConverter.ToBanglaDigit(dtKhatians.Rows.Count)}টি";
                 PopulateFullscreenKhatianDropdown(dtKhatians);
@@ -639,6 +652,26 @@ namespace LandPressDataMigrationDesktopApp
 
             SyncFullscreenSelectionFromGrid();
 
+            // Store selected row and mark both views dirty; render only the active tab immediately
+            _pendingKhatianRow = drv;
+            _isSoftwareViewDirty = true;
+            _isKhatianViewDirty = true;
+
+            if (rbKhatianView?.IsChecked == true)
+            {
+                RenderPendingKhatianView();
+            }
+            else
+            {
+                RenderPendingSoftwareView();
+            }
+        }
+
+        private void RenderPendingSoftwareView()
+        {
+            if (_pendingKhatianRow is not DataRowView drv) return;
+            _isSoftwareViewDirty = false;
+
             // Show preview content, hide empty state
             pnlEmptyPreview.Visibility = Visibility.Collapsed;
             pnlPreviewContent.Visibility = Visibility.Visible;
@@ -679,36 +712,15 @@ namespace LandPressDataMigrationDesktopApp
             txtPrevBadgeStatus.Text = drv["KhatianStatus"]?.ToString() ?? "খসড়া";
             txtPrevKhatianRemarks.Text = drv["KhatianRemarks"]?.ToString() ?? "—";
 
-            // Section 2: Synchronize Owners Table
-            DataView? dvOwners = null;
-            if (_dsRecords != null && _dsRecords.Tables.Contains("Owners"))
-            {
-                DataTable dtOwners = _dsRecords.Tables["Owners"];
-                dvOwners = new DataView(dtOwners)
-                {
-                    RowFilter = $"CurrentKhatian = '{currentKhatian.Replace("'", "''")}'"
-                };
-                dgOwners.ItemsSource = dvOwners;
-                txtOwnerCount.Text = $"মালিক সংখ্যা: {BanglaNumberConverter.ToBanglaDigit(dvOwners.Count)} জন";
-            }
+            // Section 2: Synchronize Owners Table (O(1) pre-indexed lookup)
+            IReadOnlyList<DataRowView> ownerRows = GetOwnerRowsForKhatian(currentKhatian);
+            dgOwners.ItemsSource = ownerRows;
+            txtOwnerCount.Text = $"মালিক সংখ্যা: {BanglaNumberConverter.ToBanglaDigit(ownerRows.Count)} জন";
 
-            // Section 3: Synchronize Plots Table (with dynamic 4-Ka, 4-Kha, 4-Ga)
-            DataView? dvPlots = null;
-            if (_dsRecords != null && _dsRecords.Tables.Contains("Plots"))
-            {
-                DataTable dtPlots = _dsRecords.Tables["Plots"];
-                dvPlots = new DataView(dtPlots)
-                {
-                    RowFilter = $"CurrentKhatian = '{currentKhatian.Replace("'", "''")}'"
-                };
-                dgPlots.ItemsSource = dvPlots;
-                txtPlotCount.Text = $"দাগ সংখ্যা: {BanglaNumberConverter.ToBanglaDigit(dvPlots.Count)}টি";
-            }
-
-            // Synchronize Khatian View (Official Form 5462 RDLC Document)
-            pnlKhatianEmpty.Visibility = Visibility.Collapsed;
-            svKhatianDoc.Visibility = Visibility.Visible;
-            RenderKhatianReportView(drv, dvOwners, dvPlots);
+            // Section 3: Synchronize Plots Table (O(1) pre-indexed lookup)
+            IReadOnlyList<DataRowView> plotRows = GetPlotRowsForKhatian(currentKhatian);
+            dgPlots.ItemsSource = plotRows;
+            txtPlotCount.Text = $"দাগ সংখ্যা: {BanglaNumberConverter.ToBanglaDigit(plotRows.Count)}টি";
 
             // Section 4: System Audit & Metadata Card (ADMIN ONLY)
             if (UserSession.IsAdmin)
@@ -733,8 +745,25 @@ namespace LandPressDataMigrationDesktopApp
             }
         }
 
+        private void RenderPendingKhatianView()
+        {
+            if (_pendingKhatianRow is not DataRowView drv) return;
+            _isKhatianViewDirty = false;
+
+            string currentKhatian = drv["CurrentKhatian"]?.ToString() ?? string.Empty;
+            IReadOnlyList<DataRowView> ownerRows = GetOwnerRowsForKhatian(currentKhatian);
+            IReadOnlyList<DataRowView> plotRows = GetPlotRowsForKhatian(currentKhatian);
+
+            pnlKhatianEmpty.Visibility = Visibility.Collapsed;
+            svKhatianDoc.Visibility = Visibility.Visible;
+            RenderKhatianReportView(drv, ownerRows, plotRows);
+        }
+
         private void ClearPreview()
         {
+            _pendingKhatianRow = null;
+            _isSoftwareViewDirty = false;
+            _isKhatianViewDirty = false;
             pnlEmptyPreview.Visibility = Visibility.Visible;
             pnlPreviewContent.Visibility = Visibility.Collapsed;
 
@@ -993,12 +1022,166 @@ namespace LandPressDataMigrationDesktopApp
         ///   - Normal users can ONLY view reports (Software View & Khatian View), search, zoom, and close.
         ///   - Normal users have CSV exports, admin print, and audit trails completely hidden.
         /// </summary>
+        private bool IsFixedPreviewActive => UserSession.IsAdmin && (tglFixedPreview?.IsChecked == true);
+
+        private string FormatPreviewText(string? value) =>
+            IsFixedPreviewActive ? BanglaDisplaySanitizer.FixForPreview(value) : (value ?? string.Empty);
+
+        private DataSet? GetActiveDisplayDataSet()
+        {
+            if (_dsRecords == null) return null;
+            if (!IsFixedPreviewActive) return _dsRecords;
+            if (_dsFixedRecords != null) return _dsFixedRecords;
+
+            DataSet copy = _dsRecords.Copy();
+            var keyColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "CurrentKhatian", "RsNum", "UnitCod", "EntryUserId", "SealId"
+            };
+
+            foreach (DataTable table in copy.Tables)
+            {
+                var textCols = new List<DataColumn>();
+                foreach (DataColumn col in table.Columns)
+                {
+                    if (col.DataType == typeof(string) && !keyColumns.Contains(col.ColumnName))
+                        textCols.Add(col);
+                }
+
+                if (textCols.Count == 0) continue;
+
+                foreach (DataRow row in table.Rows)
+                {
+                    foreach (DataColumn col in textCols)
+                    {
+                        if (!row.IsNull(col))
+                        {
+                            string? raw = row[col]?.ToString();
+                            if (!string.IsNullOrEmpty(raw))
+                                row[col] = BanglaDisplaySanitizer.FixForPreview(raw);
+                        }
+                    }
+                }
+            }
+
+            _dsFixedRecords = copy;
+            _ownersByKhatianFixed = copy.Tables.Contains("Owners") ? BuildKhatianIndex(copy.Tables["Owners"]) : new Dictionary<string, List<DataRowView>>(StringComparer.Ordinal);
+            _plotsByKhatianFixed = copy.Tables.Contains("Plots") ? BuildKhatianIndex(copy.Tables["Plots"]) : new Dictionary<string, List<DataRowView>>(StringComparer.Ordinal);
+            return _dsFixedRecords;
+        }
+
+        private void RebuildRawKhatianIndexes()
+        {
+            _ownersByKhatianRaw = (_dsRecords != null && _dsRecords.Tables.Contains("Owners"))
+                ? BuildKhatianIndex(_dsRecords.Tables["Owners"])
+                : new Dictionary<string, List<DataRowView>>(StringComparer.Ordinal);
+
+            _plotsByKhatianRaw = (_dsRecords != null && _dsRecords.Tables.Contains("Plots"))
+                ? BuildKhatianIndex(_dsRecords.Tables["Plots"])
+                : new Dictionary<string, List<DataRowView>>(StringComparer.Ordinal);
+        }
+
+        private static Dictionary<string, List<DataRowView>> BuildKhatianIndex(DataTable table)
+        {
+            var index = new Dictionary<string, List<DataRowView>>(StringComparer.Ordinal);
+            DataView dv = table.DefaultView;
+            for (int i = 0; i < dv.Count; i++)
+            {
+                DataRowView row = dv[i];
+                string key = row["CurrentKhatian"]?.ToString() ?? string.Empty;
+                if (!index.TryGetValue(key, out List<DataRowView>? list))
+                {
+                    list = new List<DataRowView>(4);
+                    index[key] = list;
+                }
+                list.Add(row);
+            }
+            return index;
+        }
+
+        private IReadOnlyList<DataRowView> GetOwnerRowsForKhatian(string currentKhatian)
+        {
+            if (IsFixedPreviewActive)
+            {
+                GetActiveDisplayDataSet();
+                if (_ownersByKhatianFixed != null && _ownersByKhatianFixed.TryGetValue(currentKhatian, out var fixedList))
+                    return fixedList;
+                return Array.Empty<DataRowView>();
+            }
+
+            return _ownersByKhatianRaw.TryGetValue(currentKhatian, out var rawList)
+                ? rawList
+                : Array.Empty<DataRowView>();
+        }
+
+        private IReadOnlyList<DataRowView> GetPlotRowsForKhatian(string currentKhatian)
+        {
+            if (IsFixedPreviewActive)
+            {
+                GetActiveDisplayDataSet();
+                if (_plotsByKhatianFixed != null && _plotsByKhatianFixed.TryGetValue(currentKhatian, out var fixedList))
+                    return fixedList;
+                return Array.Empty<DataRowView>();
+            }
+
+            return _plotsByKhatianRaw.TryGetValue(currentKhatian, out var rawList)
+                ? rawList
+                : Array.Empty<DataRowView>();
+        }
+
+        private void TglFixedPreview_Changed(object sender, RoutedEventArgs e)
+        {
+            if (!IsLoaded) return;
+
+            if (!UserSession.IsAdmin)
+            {
+                if (tglFixedPreview != null) tglFixedPreview.IsChecked = false;
+                return;
+            }
+
+            DataSet? displayDs = GetActiveDisplayDataSet();
+            if (displayDs == null || !displayDs.Tables.Contains("Khatians"))
+                return;
+
+            string? selectedKhatian = (dgKhatians.SelectedItem as DataRowView)?["CurrentKhatian"]?.ToString();
+
+            DataTable dtKhatians = displayDs.Tables["Khatians"];
+            dgKhatians.ItemsSource = dtKhatians.DefaultView;
+            PopulateFullscreenKhatianDropdown(dtKhatians);
+
+            if (dtKhatians.Rows.Count > 0)
+            {
+                int targetIndex = 0;
+                if (!string.IsNullOrEmpty(selectedKhatian))
+                {
+                    for (int i = 0; i < dgKhatians.Items.Count; i++)
+                    {
+                        if (dgKhatians.Items[i] is DataRowView row &&
+                            string.Equals(row["CurrentKhatian"]?.ToString(), selectedKhatian, StringComparison.Ordinal))
+                        {
+                            targetIndex = i;
+                            break;
+                        }
+                    }
+                }
+
+                dgKhatians.SelectedIndex = targetIndex;
+                dgKhatians.ScrollIntoView(dgKhatians.SelectedItem);
+            }
+
+            txtStatus.Text = IsFixedPreviewActive
+                ? "✨ Fixed Preview চালু হয়েছে (ডিসপ্লে প্রিভিউ — ডাটাবেজ অপরিবর্তিত)।"
+                : "ডাটাবেজের মূল (Raw) প্রিভিউ দেখানো হচ্ছে।";
+        }
+
         private void ApplyUserRolePermissions()
         {
             bool isAdmin = UserSession.IsAdmin;
             btnExportKhatiansCsv.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
             btnExportDetailsCsv.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
             cardAuditSection.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
+            tglFixedPreview.Visibility = isAdmin ? Visibility.Visible : Visibility.Collapsed;
+            tglFixedPreview.IsChecked = false;
         }
 
         /// <summary>
@@ -1012,11 +1195,15 @@ namespace LandPressDataMigrationDesktopApp
             {
                 pnlSoftwareView.Visibility = Visibility.Visible;
                 pnlKhatianView.Visibility = Visibility.Collapsed;
+                if (_isSoftwareViewDirty && _pendingKhatianRow != null)
+                    RenderPendingSoftwareView();
             }
             else if (rbKhatianView?.IsChecked == true)
             {
                 pnlSoftwareView.Visibility = Visibility.Collapsed;
                 pnlKhatianView.Visibility = Visibility.Visible;
+                if (_isKhatianViewDirty && _pendingKhatianRow != null)
+                    RenderPendingKhatianView();
                 Dispatcher.BeginInvoke(new Action(FitKhatianToWidth), System.Windows.Threading.DispatcherPriority.Loaded);
             }
         }
@@ -1119,7 +1306,7 @@ namespace LandPressDataMigrationDesktopApp
         /// Renders the official Form 5462 Bangladesh Khatian (Porcha) layout
         /// strictly following DevResource\KhotiyanPdf.pdf specifications.
         /// </summary>
-        private void RenderKhatianReportView(DataRowView drv, DataView? dvOwners, DataView? dvPlots)
+        private void RenderKhatianReportView(DataRowView drv, IReadOnlyList<DataRowView>? dvOwners, IReadOnlyList<DataRowView>? dvPlots)
         {
             string currentKhatian = drv["CurrentKhatian"]?.ToString() ?? string.Empty;
             string bnCurrentKhatian = BanglaNumberConverter.ToBanglaDigit(currentKhatian);
@@ -1154,17 +1341,17 @@ namespace LandPressDataMigrationDesktopApp
 
             // Administrative Hierarchy
             if (cmbDivision.SelectedItem is AreaHierarchyItem divItem && !string.IsNullOrWhiteSpace(divItem.UnitNam))
-                rptDivision.Text = divItem.UnitNam;
+                rptDivision.Text = FormatPreviewText(divItem.UnitNam);
             else
                 rptDivision.Text = "—";
 
             if (cmbDistrict.SelectedItem is AreaHierarchyItem distItem && !string.IsNullOrWhiteSpace(distItem.UnitNam))
-                rptDistrict.Text = distItem.UnitNam;
+                rptDistrict.Text = FormatPreviewText(distItem.UnitNam);
             else
                 rptDistrict.Text = "—";
 
             if (cmbUpazila.SelectedItem is AreaHierarchyItem upaItem && !string.IsNullOrWhiteSpace(upaItem.UnitNam))
-                rptUpazila.Text = upaItem.UnitNam;
+                rptUpazila.Text = FormatPreviewText(upaItem.UnitNam);
             else
                 rptUpazila.Text = "—";
 
@@ -1172,7 +1359,7 @@ namespace LandPressDataMigrationDesktopApp
             if (cmbMouza.SelectedItem is AreaHierarchyItem mouzaItem)
             {
                 if (!string.IsNullOrWhiteSpace(mouzaItem.UnitNam))
-                    rptMouza.Text = mouzaItem.UnitNam;
+                    rptMouza.Text = FormatPreviewText(mouzaItem.UnitNam);
                 if (!string.IsNullOrWhiteSpace(mouzaItem.UnitCod))
                     mouzaUnitCod = mouzaItem.UnitCod.Trim();
             }
@@ -1194,8 +1381,8 @@ namespace LandPressDataMigrationDesktopApp
                 rptJLNo.Text = "—";
             }
 
-            // Generate scannable QR code for mouzacode-khatianNumber
-            RenderKhatianQrCode($"{mouzaUnitCod}-{currentKhatian}");
+            // Generate scannable QR code once per Mouza code
+            RenderKhatianQrCode(mouzaUnitCod);
 
             string rawSheet = drv["SheetNum"]?.ToString()?.Trim() ?? string.Empty;
             if (int.TryParse(rawSheet, out int sheetInt))
@@ -1338,30 +1525,36 @@ namespace LandPressDataMigrationDesktopApp
 
         private void RenderKhatianQrCode(string payload)
         {
-            if (qrCodeCanvas == null) return;
-            qrCodeCanvas.Children.Clear();
+            if (imgQrCode == null) return;
             if (bdQrCode != null) bdQrCode.ToolTip = payload;
+            if (string.Equals(_lastQrPayload, payload, StringComparison.Ordinal) && imgQrCode.Source != null)
+                return;
 
             bool[,] matrix = QrCodeHelper.Encode(payload);
             int size = matrix.GetLength(0);
-            double cellSize = 100.0 / size;
+
+            var wb = new System.Windows.Media.Imaging.WriteableBitmap(
+                size, size, 96, 96, System.Windows.Media.PixelFormats.Bgr24, null);
+            int stride = size * 3;
+            byte[] pixels = new byte[size * stride];
 
             for (int y = 0; y < size; y++)
             {
+                int rowOffset = y * stride;
                 for (int x = 0; x < size; x++)
                 {
-                    if (!matrix[y, x]) continue;
-                    var rect = new System.Windows.Shapes.Rectangle
-                    {
-                        Width = cellSize + 0.15,
-                        Height = cellSize + 0.15,
-                        Fill = System.Windows.Media.Brushes.Black
-                    };
-                    System.Windows.Controls.Canvas.SetLeft(rect, x * cellSize);
-                    System.Windows.Controls.Canvas.SetTop(rect, y * cellSize);
-                    qrCodeCanvas.Children.Add(rect);
+                    byte val = matrix[y, x] ? (byte)0 : (byte)255;
+                    int idx = rowOffset + x * 3;
+                    pixels[idx] = val;
+                    pixels[idx + 1] = val;
+                    pixels[idx + 2] = val;
                 }
             }
+
+            wb.WritePixels(new Int32Rect(0, 0, size, size), pixels, stride, 0);
+            wb.Freeze();
+            imgQrCode.Source = wb;
+            _lastQrPayload = payload;
         }
 
         #endregion

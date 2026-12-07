@@ -281,6 +281,56 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- Admin-only Fixed Preview Toggle (Display-only Unicode sanitizer; OFF by default) -->
+                    <ToggleButton x:Name="tglFixedPreview"
+                                  Visibility="Collapsed"
+                                  IsChecked="False"
+                                  Margin="0,0,10,0"
+                                  Padding="12,6"
+                                  MinHeight="38"
+                                  FontSize="13.5"
+                                  FontWeight="Bold"
+                                  Cursor="Hand"
+                                  Checked="TglFixedPreview_Changed"
+                                  Unchecked="TglFixedPreview_Changed"
+                                  ToolTip="Admin Only: ভাঙা বাংলা যুক্তবর্ণ/মাত্রা প্রদর্শনের জন্য ঠিক করে দেখুন (ডাটাবেজ বা কনভার্সন পরিবর্তন না করেই)">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton">
+                                <Setter Property="Background" Value="{DynamicResource ThemeCardBg}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource ThemeTextPrimary}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource ThemeCardBorder}"/>
+                                <Setter Property="BorderThickness" Value="1"/>
+                                <Setter Property="Content" Value="✨ Fixed Preview: OFF"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ToggleButton">
+                                            <Border x:Name="bd"
+                                                    Background="{TemplateBinding Background}"
+                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                                    CornerRadius="6"
+                                                    Padding="{TemplateBinding Padding}"
+                                                    SnapsToDevicePixels="True">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="bd" Property="Opacity" Value="0.90"/>
+                                                </Trigger>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="bd" Property="Background" Value="#0D9488"/>
+                                                    <Setter TargetName="bd" Property="BorderBrush" Value="#0F766E"/>
+                                                    <Setter Property="Foreground" Value="White"/>
+                                                    <Setter Property="Content" Value="✨ Fixed Preview: ON"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ToggleButton.Style>
+                    </ToggleButton>
+
                     <Button x:Name="btnFullscreenMode" Content="⛶ ফুলস্ক্রিন" Style="{StaticResource ActionBtn}"
                             Background="#0284C7" Foreground="White" Padding="14,6" Margin="0,0,10,0" FontSize="13.5"
                             Click="BtnEnterFullscreen_Click" ToolTip="খতিয়ান ভিউ পূর্ণ পর্দায় (Fullscreen) দেখুন"/>
@@ -1042,11 +1092,9 @@
 
                                         <!-- Top-Right: QR Code & Status Box -->
                                         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
-                                            <!-- QR Code Vector Box (Generated from mouzacode-khatian) -->
+                                            <!-- QR Code Bitmap Box (Generated from mouzacode-khatian) -->
                                             <Border x:Name="bdQrCode" Width="54" Height="54" BorderBrush="#000000" BorderThickness="1" Background="White" Padding="3" VerticalAlignment="Center">
-                                                <Viewbox Stretch="Uniform">
-                                                    <Canvas x:Name="qrCodeCanvas" Width="100" Height="100"/>
-                                                </Viewbox>
+                                                <Image x:Name="imgQrCode" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
                                             </Border>
 
                                             <!-- Official Status Badge Box -->

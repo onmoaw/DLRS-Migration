@@ -732,26 +732,41 @@ namespace LandPressDataMigrationDesktopApp
             using var conn = new SqlConnection(masterConnectionString);
             await conn.OpenAsync();
 
+            string areaJoinSql = "";
+            string mouzaExpr = "N'N/A'";
+            if (await TableExistsAsync(conn, "DLRSLSINF_4103PRSDB", "AREAINF"))
+            {
+                areaJoinSql = @"
+                OUTER APPLY (
+                    SELECT TOP 1 NULLIF(LTRIM(RTRIM(a.UNITNAM)), N'') AS UNITNAM
+                    FROM [DLRSLSINF_4103PRSDB].dbo.AREAINF a
+                    WHERE LTRIM(RTRIM(a.UNITCOD)) = LTRIM(RTRIM(l.UnitCod))
+                       OR LTRIM(RTRIM(a.UNITCOD)) = '7' + RIGHT(LTRIM(RTRIM(l.UnitCod)), 8)
+                    ORDER BY CASE WHEN LTRIM(RTRIM(a.UNITCOD)) = LTRIM(RTRIM(l.UnitCod)) THEN 0 ELSE 1 END
+                ) area";
+                mouzaExpr = "ISNULL(area.UNITNAM, N'N/A')";
+            }
+
             string sql = $@"
                 IF COL_LENGTH('[{DbName}].dbo.tblUnitMigrationLog', 'MouzaName') IS NULL
                     ALTER TABLE [{DbName}].dbo.tblUnitMigrationLog ADD MouzaName NVARCHAR(200) NOT NULL DEFAULT N'N/A';
 
                 SELECT 
-                    LogId,
-                    UnitCod AS [Unit Code],
-                    ISNULL(NULLIF(LTRIM(RTRIM(MouzaName)), N''), N'N/A') AS [Mouza Name],
-                    SourceDbName AS [Source DB],
-                    HalsabekRowCount AS [Halsabek Rows],
-                    Linfo01RowCount AS [Linfo01 Rows],
-                    Linfo02RowCount AS [Linfo02 Rows],
-                    TotalRecords AS [Total Records],
-                    Status,
-                    FORMAT(CompletedDate, 'yyyy-MM-dd HH:mm:ss') AS [Completed At],
-                    ExecutedBy AS [User],
-                    MachineName AS [Machine],
-                    Remarks
-                FROM [{DbName}].dbo.tblUnitMigrationLog
-                ORDER BY LogId DESC;";
+                    l.LogId,
+                    l.UnitCod AS [Unit Code],
+                    {mouzaExpr} AS [Mouza Name],
+                    l.SourceDbName AS [Source DB],
+                    l.HalsabekRowCount AS [Halsabek Rows],
+                    l.Linfo01RowCount AS [Linfo01 Rows],
+                    l.Linfo02RowCount AS [Linfo02 Rows],
+                    l.TotalRecords AS [Total Records],
+                    l.Status,
+                    FORMAT(l.CompletedDate, 'yyyy-MM-dd HH:mm:ss') AS [Completed At],
+                    l.ExecutedBy AS [User],
+                    l.MachineName AS [Machine],
+                    l.Remarks
+                FROM [{DbName}].dbo.tblUnitMigrationLog l{areaJoinSql}
+                ORDER BY l.LogId DESC;";
 
             using var cmd = new SqlCommand(sql, conn);
             using var adapter = new SqlDataAdapter(cmd);

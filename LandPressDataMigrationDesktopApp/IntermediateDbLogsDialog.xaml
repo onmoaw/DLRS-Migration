@@ -71,7 +71,8 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" Grid.Column="0" VerticalAlignment="Center">
-                    <TextBlock Text="📜" FontSize="26" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                    <Image Source="/Assets/DLRS-Migration App Icon.png" Width="34" Height="34" Margin="0,0,12,0"
+                           VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <StackPanel VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="Unit Migration Audit Logs" Foreground="{DynamicResource ThemeTextPrimary}" FontSize="18" FontWeight="Bold"/>

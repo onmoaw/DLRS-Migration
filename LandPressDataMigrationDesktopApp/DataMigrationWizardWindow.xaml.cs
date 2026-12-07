@@ -76,9 +76,9 @@ namespace LandPressDataMigrationDesktopApp
         /// </summary>
         public string GetExecutionSummary()
         {
-            var executed = _steps.Where(s => s.IsCompleted && !s.IsBypassedDueToDb).Select(s => s.Config.ProcId).ToList();
-            var bypassed = _steps.Where(s => s.IsBypassedDueToDb).Select(s => s.Config.ProcId).ToList();
-            var skipped  = _steps.Where(s => s.IsSkipped).Select(s => s.Config.ProcId).ToList();
+            var executed = _steps.Where(s => s.IsCompleted && !s.IsBypassedDueToDb).Select(s => s.Config.GetTitle(false)).ToList();
+            var bypassed = _steps.Where(s => s.IsBypassedDueToDb).Select(s => s.Config.GetTitle(false)).ToList();
+            var skipped  = _steps.Where(s => s.IsSkipped).Select(s => s.Config.GetTitle(false)).ToList();
 
             var parts = new List<string>();
             if (executed.Count > 0) parts.Add($"Executed: {string.Join(",", executed)}");

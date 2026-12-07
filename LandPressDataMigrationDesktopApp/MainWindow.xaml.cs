@@ -999,17 +999,25 @@ namespace LandPressDataMigrationDesktopApp
                 if (_isIntermediateDbReady)
                 {
                     LoadDatabases(conn);
-                    txtConnectError.Foreground = System.Windows.Media.Brushes.LimeGreen;
-                    txtConnectError.Text       = "✔ Connected successfully.";
-                    txtConnectError.Visibility = Visibility.Visible;
+                    txtConnectError.Text = string.Empty;
+                    txtConnectError.Visibility = Visibility.Collapsed;
+                    if (txtServerStatusSummary != null)
+                    {
+                        txtServerStatusSummary.Text = $"🟢 Connected to \"{_ServerName}\"";
+                        txtServerStatusSummary.Foreground = new SolidBrush(MediaColor.FromRgb(52, 211, 153));
+                    }
                 }
                 else
                 {
                     lstDatabases.Items.Clear();
                     lstDatabases.IsEnabled = false;
-                    txtConnectError.Foreground = new SolidBrush(MediaColor.FromRgb(245, 158, 11));
-                    txtConnectError.Text       = $"⚠ Initialize [{AppConfig.IntermediateDbName}] in folder to proceed.";
-                    txtConnectError.Visibility = Visibility.Visible;
+                    txtConnectError.Text = string.Empty;
+                    txtConnectError.Visibility = Visibility.Collapsed;
+                    if (txtServerStatusSummary != null)
+                    {
+                        txtServerStatusSummary.Text = $"🟡 Connected to \"{_ServerName}\" — Initialize [{AppConfig.IntermediateDbName}] in folder to proceed.";
+                        txtServerStatusSummary.Foreground = new SolidBrush(MediaColor.FromRgb(245, 158, 11));
+                    }
                 }
             }
             catch (Microsoft.Data.SqlClient.SqlException sqlEx)
@@ -1039,14 +1047,13 @@ namespace LandPressDataMigrationDesktopApp
         /// <summary>Shows a red inline error message next to the Connect button and resets status banners.</summary>
         private void ShowConnectError(string message)
         {
-            txtConnectError.Foreground = System.Windows.Media.Brushes.Tomato;
-            txtConnectError.Text       = message;
-            txtConnectError.Visibility = Visibility.Visible;
+            txtConnectError.Text       = string.Empty;
+            txtConnectError.Visibility = Visibility.Collapsed;
 
             if (txtServerStatusSummary != null)
             {
-                txtServerStatusSummary.Text = "⚪ Disconnected";
-                txtServerStatusSummary.Foreground = new SolidBrush(MediaColor.FromRgb(245, 158, 11));
+                txtServerStatusSummary.Text = $"🔴 Disconnected — {message}";
+                txtServerStatusSummary.Foreground = System.Windows.Media.Brushes.Tomato;
             }
             if (txtPreStepServerName != null)
             {
@@ -1504,6 +1511,13 @@ namespace LandPressDataMigrationDesktopApp
                     {
                         UpdateWorkflowState();
                     }
+
+                    // Clear Restore / Attach inputs once the database is connected & listed
+                    txtBakPath.Text = string.Empty;
+                    txtRestoreDbName.Text = string.Empty;
+                    txtMdfPath.Text = string.Empty;
+                    txtLdfPath.Text = string.Empty;
+                    txtAttachDbName.Text = string.Empty;
                 }
                 catch (Exception ex)
                 {
