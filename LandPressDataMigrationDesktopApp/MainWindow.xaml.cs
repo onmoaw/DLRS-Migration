@@ -1015,7 +1015,7 @@ namespace LandPressDataMigrationDesktopApp
                     txtConnectError.Visibility = Visibility.Collapsed;
                     if (txtServerStatusSummary != null)
                     {
-                        txtServerStatusSummary.Text = $"🟡 Connected to \"{_ServerName}\" — Initialize [{AppConfig.IntermediateDbName}] in folder to proceed.";
+                        txtServerStatusSummary.Text = $"🟡 Connected to \"{_ServerName}\"";
                         txtServerStatusSummary.Foreground = new SolidBrush(MediaColor.FromRgb(245, 158, 11));
                     }
                 }
